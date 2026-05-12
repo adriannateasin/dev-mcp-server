@@ -1,0 +1,26 @@
+{
+  "name": "orchestrator-external-mcp-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Standalone MCP server for SQL, Kubernetes, Redis, Jira, and Confluence (read-only by default).",
+  "type": "module",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@azure/data-tables": "^13.3.1",
+    "@azure/storage-blob": "^12.29.1",
+    "@kubernetes/client-node": "^1.0.0",
+    "@modelcontextprotocol/sdk": "^1.0.0",
+    "axios": "^1.8.4",
+    "dotenv": "^16.4.5",
+    "mssql": "^11.0.1",
+    "pg": "^8.12.0",
+    "redis": "^4.7.0"
+  }
+}
