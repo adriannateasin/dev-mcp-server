@@ -14,6 +14,19 @@ function asInt(value, fallback) {
   return Number.isFinite(parsed) ? parsed : fallback;
 }
 
+function asJsonObject(value, fallback) {
+  if (!value) {
+    return fallback;
+  }
+
+  try {
+    const parsed = JSON.parse(value);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 export const env = {
   MCP_LOG_LEVEL: process.env.MCP_LOG_LEVEL ?? "info",
   MCP_AUTH_REQUIRED: asBool(process.env.MCP_AUTH_REQUIRED, false),
@@ -33,9 +46,13 @@ export const env = {
   MSSQL_PASSWORD: process.env.MSSQL_PASSWORD,
   MSSQL_ENCRYPT: asBool(process.env.MSSQL_ENCRYPT, true),
   MSSQL_TRUST_SERVER_CERT: asBool(process.env.MSSQL_TRUST_SERVER_CERT, false),
+  MSSQL_DEFAULT_CONNECTION: process.env.MSSQL_DEFAULT_CONNECTION ?? "default",
+  MSSQL_CONNECTIONS: asJsonObject(process.env.MSSQL_CONNECTIONS_JSON, {}),
 
   KUBE_CONFIG_PATH: process.env.KUBE_CONFIG_PATH,
   KUBE_CONTEXT: process.env.KUBE_CONTEXT,
+  KUBE_DEFAULT_CLUSTER: process.env.KUBE_DEFAULT_CLUSTER ?? "default",
+  KUBE_CLUSTERS: asJsonObject(process.env.KUBE_CLUSTERS_JSON, {}),
   K8S_LOG_TAIL_LINES: asInt(process.env.K8S_LOG_TAIL_LINES, 200),
 
   REDIS_URL: process.env.REDIS_URL,
@@ -44,6 +61,10 @@ export const env = {
   RABBITMQ_USERNAME: process.env.RABBITMQ_USERNAME,
   RABBITMQ_PASSWORD: process.env.RABBITMQ_PASSWORD,
   RABBITMQ_VHOST: process.env.RABBITMQ_VHOST ?? "/",
+
+  SERVICEBUS_CONNECTION_STRING: process.env.SERVICEBUS_CONNECTION_STRING,
+  SERVICEBUS_DEFAULT_NAMESPACE: process.env.SERVICEBUS_DEFAULT_NAMESPACE ?? "default",
+  SERVICEBUS_CONNECTIONS: asJsonObject(process.env.SERVICEBUS_CONNECTIONS_JSON, {}),
 
   AZURE_STORAGE_CONNECTION_STRING: process.env.AZURE_STORAGE_CONNECTION_STRING,
   AZURE_STORAGE_DEFAULT_CONTAINER: process.env.AZURE_STORAGE_DEFAULT_CONTAINER,
@@ -65,6 +86,16 @@ export const env = {
   AZURE_DEVOPS_DEFAULT_TOP: asInt(process.env.AZURE_DEVOPS_DEFAULT_TOP, 100),
   AZURE_DEVOPS_ENABLE_WRITE_TOOLS: asBool(process.env.AZURE_DEVOPS_ENABLE_WRITE_TOOLS, false),
   AZURE_DEVOPS_REVIEW_SUMMARY_MAX_FILES: asInt(process.env.AZURE_DEVOPS_REVIEW_SUMMARY_MAX_FILES, 20),
+
+  // Worklog / Tempo time logging. Reuses JIRA_* credentials for issue/account resolution
+  // and for the native Jira worklog backend. The Tempo backend additionally needs TEMPO_API_TOKEN.
+  WORKLOG_BACKEND: (process.env.WORKLOG_BACKEND ?? "jira").toLowerCase(),
+  WORKLOG_ENABLE_WRITE_TOOLS: asBool(process.env.WORKLOG_ENABLE_WRITE_TOOLS, false),
+  WORKLOG_DEFAULT_LOOKBACK_DAYS: asInt(process.env.WORKLOG_DEFAULT_LOOKBACK_DAYS, 7),
+  WORKLOG_HOURS_PER_DAY: asInt(process.env.WORKLOG_HOURS_PER_DAY, 8),
+  WORKLOG_DEFAULT_START_TIME: process.env.WORKLOG_DEFAULT_START_TIME ?? "09:00:00",
+  TEMPO_API_TOKEN: process.env.TEMPO_API_TOKEN,
+  TEMPO_BASE_URL: process.env.TEMPO_BASE_URL ?? "https://api.tempo.io/4",
 
   CONFLUENCE_BASE_URL: process.env.CONFLUENCE_BASE_URL,
   CONFLUENCE_EMAIL: process.env.CONFLUENCE_EMAIL,

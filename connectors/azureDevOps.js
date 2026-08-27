@@ -28,6 +28,12 @@ function createAuthHeaders() {
     };
   }
 
+  const encoded = Buffer.from(`:${env.AZURE_DEVOPS_PAT}`).toString("base64");
+  return {
+    Authorization: `Basic ${encoded}`
+  };
+}
+
 function simplifyIdentity(identity) {
   return identity
     ? {
@@ -36,12 +42,6 @@ function simplifyIdentity(identity) {
         uniqueName: identity.uniqueName
       }
     : null;
-}
-
-  const encoded = Buffer.from(`:${env.AZURE_DEVOPS_PAT}`).toString("base64");
-  return {
-    Authorization: `Basic ${encoded}`
-  };
 }
 
 function createClient(baseURL = organizationBaseUrl()) {
@@ -345,6 +345,96 @@ export async function listPullRequestThreads(refInput) {
   };
 }
 
+export async function listPullRequestCommentIds(refInput) {
+  const { ref, pullRequest } = await getPullRequestRaw(refInput);
+  const client = createClient(ref.organizationUrl);
+  const response = await client.get(`${pullRequestApiPath(ref)}/threads`, {
+    params: {
+      "api-version": API_VERSION
+    }
+  });
+
+
+async function findThreadByCommentId(ref, commentId) {
+  return {
+    ref,
+    pullRequest: simplifyPullRequest(pullRequest),
+    count: threads.length,
+    threads: threads.map((thread) => ({
+      threadId: thread.id,
+      status: thread.status,
+      filePath: thread.threadContext?.filePath ?? null,
+      comments: (thread.comments ?? []).map((comment) => ({
+        commentId: comment.id,
+        parentCommentId: comment.parentCommentId,
+        author: simplifyIdentity(comment.author),
+        publishedDate: comment.publishedDate,
+        lastUpdatedDate: comment.lastUpdatedDate,
+        content: comment.content,
+        commentType: comment.commentType,
+        isDeleted: comment.isDeleted ?? false
+      }))
+    }))
+  };
+}
+
+async function findThreadByCommentId(ref, commentId) {
+  const client = createClient(ref.organizationUrl);
+  const response = await client.get(`${pullRequestApiPath(ref)}/threads`, {
+    params: {
+      "api-version": API_VERSION
+    }
+  });
+
+  const threads = response.data?.value ?? [];
+  for (const thread of threads) {
+    const comment = (thread.comments ?? []).find((entry) => Number(entry.id) === commentId);
+    if (comment) {
+      return {
+        threadId: thread.id,
+        comment
+      };
+    }
+  }
+
+  return null;
+}
+
+  return {
+    ref,
+    pullRequest: simplifyPullRequest(pullRequest),
+    count: threads.length,
+    threads: threads.map((thread) => ({
+      id: thread.id,
+      status: thread.status,
+      publishedDate: thread.publishedDate,
+      lastUpdatedDate: thread.lastUpdatedDate,
+      isDeleted: thread.isDeleted ?? false,
+      filePath: thread.threadContext?.filePath ?? null,
+      rightFileStart: thread.threadContext?.rightFileStart ?? null,
+      rightFileEnd: thread.threadContext?.rightFileEnd ?? null,
+      leftFileStart: thread.threadContext?.leftFileStart ?? null,
+      leftFileEnd: thread.threadContext?.leftFileEnd ?? null,
+      comments: (thread.comments ?? []).map((comment) => ({
+        id: comment.id,
+        parentCommentId: comment.parentCommentId,
+        author: comment.author
+          ? {
+              id: comment.author.id,
+              displayName: comment.author.displayName,
+              uniqueName: comment.author.uniqueName
+            }
+          : null,
+        publishedDate: comment.publishedDate,
+        lastUpdatedDate: comment.lastUpdatedDate,
+        content: comment.content,
+        commentType: comment.commentType,
+        isDeleted: comment.isDeleted ?? false
+      }))
+    }))
+  };
+}
+
 export async function getPullRequestFile(refInput, path, versionType = "source") {
   const normalizedPath = String(path ?? "").trim();
   if (!normalizedPath) {
@@ -529,6 +619,57 @@ export async function replyToPullRequestThread(refInput, threadId, content) {
     ref,
     pullRequest: simplifyPullRequest(pullRequest),
     threadId: normalizedThreadId,
+    comment: {
+      id: response.data?.id,
+      parentCommentId: response.data?.parentCommentId,
+      author: simplifyIdentity(response.data?.author),
+      publishedDate: response.data?.publishedDate,
+      lastUpdatedDate: response.data?.lastUpdatedDate,
+      content: response.data?.content,
+      commentType: response.data?.commentType,
+      isDeleted: response.data?.isDeleted ?? false
+    }
+  };
+}
+
+export async function replyToPullRequestComment(refInput, commentId, content) {
+  const normalizedCommentId = Number.parseInt(commentId ?? "", 10);
+  if (!Number.isFinite(normalizedCommentId) || normalizedCommentId <= 0) {
+    throw new Error("comment_id is required and must be a positive integer.");
+  }
+
+  const normalizedContent = String(content ?? "").trim();
+  if (!normalizedContent) {
+    throw new Error("content is required.");
+  }
+
+  const { ref, pullRequest } = await getPullRequestRaw(refInput);
+  const target = await findThreadByCommentId(ref, normalizedCommentId);
+
+  if (!target?.threadId) {
+    throw new Error(`Unable to find a pull request thread containing comment id ${normalizedCommentId}.`);
+  }
+
+  const client = createClient(ref.organizationUrl);
+  const response = await client.post(
+    `${pullRequestApiPath(ref)}/threads/${target.threadId}/comments`,
+    {
+      parentCommentId: normalizedCommentId,
+      content: normalizedContent,
+      commentType: 1
+    },
+    {
+      params: {
+        "api-version": API_VERSION
+      }
+    }
+  );
+
+  return {
+    ref,
+    pullRequest: simplifyPullRequest(pullRequest),
+    threadId: target.threadId,
+    repliedToCommentId: normalizedCommentId,
     comment: {
       id: response.data?.id,
       parentCommentId: response.data?.parentCommentId,

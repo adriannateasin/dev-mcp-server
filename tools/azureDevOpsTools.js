@@ -4,7 +4,9 @@ import {
   getPullRequest,
   getPullRequestFile,
   listPullRequestChanges,
+  listPullRequestCommentIds,
   listPullRequestThreads,
+  replyToPullRequestComment,
   replyToPullRequestThread,
   summarizePullRequestForReview
 } from "../connectors/azureDevOps.js";
@@ -95,6 +97,13 @@ export const azureDevOpsTools = [
     execute: async (args) => await listPullRequestThreads(toPullRequestRef(args))
   }),
   defineTool({
+    name: "list_pull_request_comment_ids",
+    description:
+      "List Azure DevOps pull request thread IDs and comment IDs in a compact format for reply targeting.",
+    properties: prLocatorProperties,
+    execute: async (args) => await listPullRequestCommentIds(toPullRequestRef(args))
+  }),
+  defineTool({
     name: "get_pull_request_diff",
     description: "Get source and target file content for a single file in an Azure DevOps pull request.",
     properties: {
@@ -125,6 +134,44 @@ export const azureDevOpsTools = [
   }),
   ...(env.AZURE_DEVOPS_ENABLE_WRITE_TOOLS
     ? [
+        defineTool({
+          name: "post_pull_request_comment",
+          description:
+            "Post a top-level Azure DevOps pull request comment, or an inline comment when file_path and line are provided.",
+          properties: {
+            ...prLocatorProperties,
+            content: {
+              type: "string",
+              description: "Comment content to post on the pull request."
+            },
+            file_path: {
+              type: "string",
+              description: "Optional repository file path for an inline comment."
+            },
+            line: {
+              type: "number",
+              description: "1-based start line for an inline comment. Required when file_path is provided."
+            },
+            line_end: {
+              type: "number",
+              description: "Optional 1-based end line for an inline comment. Defaults to line."
+            },
+            side: {
+              type: "string",
+              description: 'Which side of the diff to anchor to: "right" or "left".',
+              default: "right"
+            }
+          },
+          required: ["content"],
+          execute: async (args) =>
+            await createPullRequestThread(toPullRequestRef(args), {
+              content: args.content,
+              filePath: args.file_path,
+              line: args.line,
+              lineEnd: args.line_end,
+              side: args.side ?? "right"
+            })
+        }),
         defineTool({
           name: "create_pull_request_thread",
           description: "Create a general or file-anchored Azure DevOps pull request review thread.",
@@ -179,6 +226,25 @@ export const azureDevOpsTools = [
           required: ["thread_id", "content"],
           execute: async (args) =>
             await replyToPullRequestThread(toPullRequestRef(args), args.thread_id, args.content)
+        }),
+        defineTool({
+          name: "reply_to_pull_request_comment",
+          description:
+            "Reply to an existing Azure DevOps pull request comment by comment ID. The tool locates the containing thread automatically.",
+          properties: {
+            ...prLocatorProperties,
+            comment_id: {
+              type: "number",
+              description: "Pull request comment id to reply to."
+            },
+            content: {
+              type: "string",
+              description: "Reply content."
+            }
+          },
+          required: ["comment_id", "content"],
+          execute: async (args) =>
+            await replyToPullRequestComment(toPullRequestRef(args), args.comment_id, args.content)
         })
       ]
     : [])

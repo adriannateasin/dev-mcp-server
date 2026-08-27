@@ -87,10 +87,55 @@ function pickErrorMessageFromPayload(payload) {
   return undefined;
 }
 
+function pickValidationErrorsFromPayload(payload) {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    return undefined;
+  }
+
+  const messages = [];
+
+  if (Array.isArray(payload.errorMessages)) {
+    messages.push(
+      ...payload.errorMessages.map((message) => String(message ?? "").trim()).filter(Boolean)
+    );
+  }
+
+  if (payload.errors && typeof payload.errors === "object" && !Array.isArray(payload.errors)) {
+    messages.push(
+      ...Object.entries(payload.errors)
+        .map(([key, value]) => {
+          const normalizedValue = String(value ?? "").trim();
+          return normalizedValue ? `${key}: ${normalizedValue}` : undefined;
+        })
+        .filter(Boolean)
+    );
+  }
+
+  return messages.length > 0 ? messages.join("; ") : undefined;
+}
+
+function stringifyErrorPayload(payload) {
+  if (payload === undefined || payload === null) {
+    return undefined;
+  }
+
+  if (typeof payload === "string") {
+    return truncateString(sanitizeErrorText(payload));
+  }
+
+  try {
+    return truncateString(sanitizeErrorText(JSON.stringify(payload)));
+  } catch {
+    return undefined;
+  }
+}
+
 function normalizeError(error) {
   const responseStatus = error?.response?.status;
   const responseStatusText = error?.response?.statusText;
-  const payloadMessage = pickErrorMessageFromPayload(error?.response?.data);
+  const payloadValidationMessage = pickValidationErrorsFromPayload(error?.response?.data);
+  const payloadMessage = payloadValidationMessage ?? pickErrorMessageFromPayload(error?.response?.data);
+  const payloadDetails = stringifyErrorPayload(error?.response?.data);
   const rawMessage = payloadMessage ?? error?.message ?? String(error ?? "Unknown error.");
   const sanitizedMessage = sanitizeErrorText(rawMessage);
 
@@ -114,8 +159,17 @@ function normalizeError(error) {
     };
   }
 
+  const messageParts = [statusPrefix];
+  if (sanitizedMessage !== "Internal server error.") {
+    messageParts.push(sanitizedMessage);
+  }
+
+  if (payloadDetails && payloadDetails !== sanitizedMessage) {
+    messageParts.push(`Response body: ${payloadDetails}`);
+  }
+
   return {
-    message: sanitizedMessage === "Internal server error." ? statusPrefix : `${statusPrefix} ${sanitizedMessage}`,
+    message: messageParts.join(" "),
     status: responseStatus,
     statusText: responseStatusText
   };

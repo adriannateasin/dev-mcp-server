@@ -2,6 +2,7 @@ import * as sql from "../connectors/sql.js";
 import * as kubernetes from "../connectors/kubernetes.js";
 import * as redis from "../connectors/redis.js";
 import * as rabbitmq from "../connectors/rabbitmq.js";
+import * as serviceBus from "../connectors/serviceBus.js";
 import * as azureStorage from "../connectors/azureStorage.js";
 import * as jira from "../connectors/jira.js";
 import * as confluence from "../connectors/confluence.js";
@@ -12,6 +13,7 @@ const healthChecks = {
   kubernetes: kubernetes.healthCheck,
   redis: redis.healthCheck,
   rabbitmq: rabbitmq.healthCheck,
+  serviceBus: serviceBus.healthCheck,
   azureStorage: azureStorage.healthCheck,
   jira: jira.healthCheck,
   confluence: confluence.healthCheck

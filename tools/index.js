@@ -7,7 +7,9 @@ import { jiraTools } from "./jiraTools.js";
 import { kubernetesTools } from "./kubernetesTools.js";
 import { rabbitmqTools } from "./rabbitmqTools.js";
 import { redisTools } from "./redisTools.js";
+import { serviceBusTools } from "./serviceBusTools.js";
 import { sqlTools } from "./sqlTools.js";
+import { worklogTools } from "./worklogTools.js";
 
 function withToolAuthentication(tool) {
   return {
@@ -34,9 +36,11 @@ export const tools = [
   ...kubernetesTools,
   ...redisTools,
   ...rabbitmqTools,
+  ...serviceBusTools,
   ...azureStorageTools,
   ...azureDevOpsTools,
   ...jiraTools,
+  ...worklogTools,
   ...confluenceTools,
   ...healthTools
 ].map(withToolAuthentication);
