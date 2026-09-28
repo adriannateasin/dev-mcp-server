@@ -78,6 +78,22 @@ the closest thing to a bulk clear if you need to wipe a range.
 Clearing a whole month is therefore N × (click chip → More → Delete), each needing a real
 wait for the postback. Watch the REPORT TOTAL go down; that is the only reliable signal.
 
+## Editing hours on existing activities (fast path)
+
+Rebalancing a month means changing hours on lines that already exist. That part *is*
+safely scriptable, because it never touches the select2 dropdowns:
+
+1. Click the chip in Calendar view (a scripted `.click()` on `a.fc-day-grid-event` works).
+   Locate it by the day cell it sits in *and* its description prefix — the same ticket
+   often appears on several days.
+2. In the opened dialog, check the Dates field shows the expected day and the Hours field
+   the expected old value (guard against editing the wrong line), set the new value and
+   fire `change`/`blur`.
+3. `.click()` the `Save & close` link, wait ~10 s, and check the REPORT TOTAL moved by
+   exactly the delta. Reload once at the end and re-read the per-type totals.
+
+This path is coordinate-free, so it is unaffected by browser zoom (see below).
+
 ## Things that look like they should work and do not
 
 - **Driving the select2 dropdowns from JavaScript.** `$(sel).select2('val', …)` destroys
@@ -92,7 +108,13 @@ wait for the postback. Watch the REPORT TOTAL go down; that is the only reliable
   scripted clicks.
 - **Assuming screenshot pixels are page pixels.** Screenshots come back capped at 1568 px
   wide; when the window is wider, every coordinate must be scaled by
-  `1568 / window.innerWidth`. Re-read element positions after each save — rows grow as
+  `1568 / window.innerWidth`. Browser zoom breaks this further: at 90% zoom
+  (`devicePixelRatio` 0.9) clicks land ~10% off. Prefer the coordinate-free scripted
+  paths above whenever they exist.
+- **Clicking worklog cards in the Tempo UI.** Tempo runs in a cross-origin iframe that
+  ignores automated clicks, and opening the iframe URL on its own renders blank. Adding
+  time goes through the Jira API (`write_worklogs.mjs`); shortening a Tempo-created
+  worklog is a manual step for the user. Re-read element positions after each save — rows grow as
   chips are added, and the calendar reflows when the side panel opens.
 
 ## Failure modes worth recognising

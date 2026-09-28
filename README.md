@@ -61,9 +61,11 @@ mcp-server/
 │     ├─ references/
 │     │  └─ ui-procedure.md
 │     └─ scripts/
+│        ├─ balance_month.py
 │        ├─ build_timesheet_xlsx.py
 │        ├─ fetch_tempo_worklogs.mjs
-│        └─ sinapsi_skill.py
+│        ├─ sinapsi_skill.py
+│        └─ write_worklogs.mjs
 ├─ .dockerignore
 ├─ .env.example
 ├─ Dockerfile
@@ -335,14 +337,16 @@ Note: for this account, logged time lives **only in Tempo**. Jira's native workl
 
 Packaged, reusable workflows that sit alongside the MCP tools. Each one is a self-contained folder an agent can load by name; the scripts also run standalone.
 
-- **`skills/sinapsi-timesheet-import/`** — turns a month of Tempo worklogs into a line-by-line specification for filling the Sinapsi activity report by hand in the browser: descriptions cleaned and translated, one activity type per ticket, optional randomised daily hours that still reconcile to the Tempo total, and a verification block to check the result against.
+- **`skills/sinapsi-timesheet-import/`** — turns a month of Tempo worklogs into a line-by-line specification for filling the Sinapsi activity report by hand in the browser: descriptions cleaned and translated, one activity type per ticket, a gap check that balances every working day to 8 h in Tempo first (blank days copied from the adjacent day, confirmed with the user), optional randomised daily hours that still reconcile to the Tempo total, and a verification block to check the result against.
 
   End-to-end runbook: [`docs/sinapsi-timesheet-import.md`](docs/sinapsi-timesheet-import.md). Browser mechanics (the parts that are not guessable): [`skills/sinapsi-timesheet-import/references/ui-procedure.md`](skills/sinapsi-timesheet-import/references/ui-procedure.md).
 
   ```bash
   cd skills/sinapsi-timesheet-import
   node scripts/fetch_tempo_worklogs.mjs 2026-08-01 2026-08-31 aug2026.json
-  python scripts/build_timesheet_xlsx.py aug2026.json aug2026.xlsx
+  python scripts/balance_month.py aug2026.json --month 2026-08 --out-plan plan.json --out-balanced balanced.json
+  node scripts/write_worklogs.mjs plan.json --apply     # after the user confirms the plan
+  python scripts/build_timesheet_xlsx.py balanced.json aug2026.xlsx
   PYTHONIOENCODING=utf-8 python scripts/sinapsi_skill.py aug2026.xlsx \
       --project ADCOMMS --translate prompt --random-hours 1:12 --random-daily 4:12 > prompt.txt
   ```

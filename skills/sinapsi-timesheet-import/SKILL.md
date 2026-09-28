@@ -40,15 +40,70 @@ user hands you one, or you build it from the source of truth:
 # 1. pull the month out of Tempo (reads JIRA_*/TEMPO_* from the mcp-server .env)
 node scripts/fetch_tempo_worklogs.mjs 2026-08-01 2026-08-31 aug2026.json
 
-# 2. pivot it into the spreadsheet shape the generator expects
-python scripts/build_timesheet_xlsx.py aug2026.json aug2026.xlsx
+# 2. check and balance it (see next section) -> balanced.json, confirmed with the user
+
+# 3. pivot the BALANCED month into the spreadsheet shape the generator expects
+python scripts/build_timesheet_xlsx.py balanced.json aug2026.xlsx
 ```
+
+The Node scripts read credentials from the mcp-server `.env` three levels up. When the
+skill runs from anywhere else (e.g. an installed copy), point them at it:
+`ENV_FILE=C:/adcomms/ai/mcp-server/.env node scripts/…` — the repo
+(`C:\adcomms\ai\mcp-server\skills\sinapsi-timesheet-import`) is the source of truth.
 
 If step 1 returns **401**, the `TEMPO_API_TOKEN` has expired — say so and ask for a fresh
 one. Do **not** fall back to Jira's native worklog API: for this account it returns zero
 entries for every month, because Tempo does not mirror worklogs back into Jira. The
 manual fallback (reading the Tempo week view) is written up in
 `docs/sinapsi-timesheet-import.md` in the mcp-server repo.
+
+## Check and balance the month (mandatory, before generating anything)
+
+Tempo is rarely complete: whole days are blank, some are under 8 h, some over. Sinapsi
+must not be filled from an unbalanced month, and the two systems must end on the same
+total. So after pulling the hours, always run the gap check and **confirm it with the
+user before writing anything**:
+
+```bash
+# include the last days of the previous month in the JSON so a blank 1st can copy from them
+python scripts/balance_month.py sep2026.json --month 2026-09 --through 2026-09-28 \
+    --skip 2026-09-21,2026-09-22 --out-plan plan.json --out-balanced balanced.json
+```
+
+The script only proposes; it prints one line per change. Rules (agreed with the user):
+
+| Day in Tempo | Proposed fix |
+|---|---|
+| Blank working day | Copy the tickets of the nearest previous working day with time (scaled to 8 h), else the next one |
+| Under 8 h | Add the missing hours to that day's largest ticket |
+| Over 8 h | Take the surplus off that day's largest ticket |
+| Weekend / `--holidays` / `--skip` | Untouched |
+| After `--through` (future days) | Untouched — plan these from the sprint (below) |
+
+Then:
+
+1. **Show the plan and ask.** Blank days especially: a blank can be leave, travel or an
+   event rather than missing work. Ask per blank run, e.g. "21–25 Sep are empty — work
+   to copy, leave, or travel?". Also ask whether Sinapsi should show exactly 8 h/day or
+   randomised day totals (`--random-daily 4:12`) with the same month total.
+2. **Write Tempo first**, then Sinapsi:
+   `node scripts/write_worklogs.mjs plan.json` (dry run) → `... --apply`.
+   It writes through the Jira API, which Tempo picks up within seconds and which keeps
+   working when `TEMPO_API_TOKEN` is expired. **Reductions** (negative deltas) on
+   worklogs created inside Tempo can't be reached through Jira — list them and ask the
+   user to shorten them in the Tempo UI; the Tempo iframe does not accept automated
+   clicks.
+3. **Build Sinapsi from `balanced.json`**, not the raw pull, so the totals match.
+
+Special cases the user has already decided:
+
+- **Travel / events** (e.g. InnoTrans, 21–25 Sep 2026): Sinapsi has no travel activity
+  type — file under **ADCOMMS → Other → Other** at 8 h/day with a description of the trip.
+  In Tempo, log it on **ASP1-464** `[Evergreen] - Team management/Meetings/Testing`
+  (NTL project) — not MSY-867.
+- **Remaining days of the month** (after today): plan them from the user's current sprint
+  tickets (`assignee = currentUser() AND sprint in openSprints()`), 8 h/day, and log them
+  in Tempo as well. Prefer In Progress / Review tickets over To Do.
 
 ## Running the generator
 

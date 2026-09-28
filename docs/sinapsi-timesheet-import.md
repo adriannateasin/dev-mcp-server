@@ -75,6 +75,25 @@ curl -s -u "$JIRA_EMAIL:$JIRA_API_TOKEN" -H 'Content-Type: application/json' \
 
 </details>
 
+### 1b. Check and balance the month — confirm with the user, then write Tempo
+
+```bash
+python scripts/balance_month.py sep2026.json --month 2026-09 --through 2026-09-28 \
+    --out-plan plan.json --out-balanced balanced.json
+node scripts/write_worklogs.mjs plan.json            # dry run
+node scripts/write_worklogs.mjs plan.json --apply    # after the user confirms
+```
+
+Every working day is brought to 8 h: a **blank** day copies the nearest previous day's
+tickets (else the next day's), an **under** day tops up its largest ticket, and an
+**over** day trims it. The script only proposes — the agent shows the plan and asks,
+because a blank day can be leave, travel or an event. Tempo is fixed first (through the
+Jira API, which works even with an expired Tempo token), and Sinapsi is then built from
+`balanced.json`, so both systems end on the same total.
+
+Reductions on worklogs that were created inside Tempo can't be made through the Jira
+API or by automated clicks in the Tempo iframe; the user shortens those by hand.
+
 ### 2. Pivot into the spreadsheet shape
 
 ```bash
@@ -152,6 +171,17 @@ by an administrator.
 
 Roughly 90 minutes of browser work: ~15 s per delete and ~60 s per new line, since every
 dialog is an ASP.NET partial postback that has to be awaited.
+
+## Worked example — September 2026
+
+| | |
+|---|---|
+| Tempo as found | 64 h over 1–18 Sep with 4 blank days (1, 15, 16, 18) and uneven days (3–10 h); 21–25 empty (InnoTrans travel) |
+| Balanced in Tempo | Blanks copied from the previous day, under/over days topped up/trimmed on their largest ticket |
+| Travel week | 40 h — Sinapsi ADCOMMS → Other → Other; Tempo on ASP1-464 (created for this) |
+| 28–30 Sep | 24 h planned from sprint tickets, logged in both systems |
+| Result | 22 working days × 8 h = **176 h** in Tempo and Sinapsi; Sinapsi day totals randomised 4–12 h by user choice |
+| Manual step | 8 Sep ADC1-6552 4 h → 2 h in the Tempo UI (Tempo-created worklog) |
 
 ## Gotchas that cost time
 
